@@ -16,6 +16,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -25,7 +26,7 @@ import (
 	"strings"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 
 	"github.com/mendersoftware/mender-artifact/areader"
 	"github.com/mendersoftware/mender-artifact/artifact"
@@ -241,15 +242,15 @@ func printUpdates(updatePayloads map[int]handlers.Installer, indentationLevel in
 	}
 }
 
-func readArtifact(c *cli.Context) error {
+func readArtifact(_ context.Context, c *cli.Command) error {
 	if c.NArg() == 0 {
-		return cli.NewExitError("Nothing specified, nothing read. \nMaybe you wanted"+
+		return cli.Exit("Nothing specified, nothing read. \nMaybe you wanted"+
 			" to say 'mender-artifact read <pathspec>'?", errArtifactInvalidParameters)
 	}
 
 	f, err := os.Open(c.Args().First())
 	if err != nil {
-		return cli.NewExitError("Can not open artifact: "+c.Args().First(),
+		return cli.Exit("Can not open artifact: "+c.Args().First(),
 			errArtifactOpen)
 	}
 	defer f.Close()
@@ -258,7 +259,7 @@ func readArtifact(c *cli.Context) error {
 
 	key, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError(err.Error(), errArtifactInvalidParameters)
+		return cli.Exit(err.Error(), errArtifactInvalidParameters)
 	}
 	if key != nil {
 		verifyCallback = key.Verify
@@ -298,9 +299,9 @@ func readArtifact(c *cli.Context) error {
 	err = ar.ReadArtifact()
 	if err != nil {
 		if errors.Cause(err) == artifact.ErrCompatibleDevices {
-			return cli.NewExitError("Invalid Artifact. No 'device-type' found.", 1)
+			return cli.Exit("Invalid Artifact. No 'device-type' found.", 1)
 		}
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	printHeader(ar, sigInfo, 0)

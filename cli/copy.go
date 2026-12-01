@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -22,23 +23,23 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 var isimg = regexp.MustCompile(`\.(mender|sdimg|uefiimg|img)(:|$)`)
 
-func Cat(c *cli.Context) (err error) {
+func Cat(_ context.Context, c *cli.Command) (err error) {
 
 	if c.NArg() != 1 {
-		return cli.NewExitError(fmt.Sprintf("Got %d arguments, wants one", c.NArg()), 1)
+		return cli.Exit(fmt.Sprintf("Got %d arguments, wants one", c.NArg()), 1)
 	}
 	if !isimg.MatchString(c.Args().First()) {
-		return cli.NewExitError("The input image does not seem to be a valid image", 1)
+		return cli.Exit("The input image does not seem to be a valid image", 1)
 	}
 
 	privateKey, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError("Unable to load key: "+err.Error(), 1)
+		return cli.Exit("Unable to load key: "+err.Error(), 1)
 	}
 
 	r, err := virtualImage.OpenFile(privateKey, c.Args().First())
@@ -52,11 +53,11 @@ func Cat(c *cli.Context) (err error) {
 		}
 	}()
 	if err != nil {
-		return cli.NewExitError(fmt.Sprintf("failed to open the partition reader: err: %v", err), 1)
+		return cli.Exit(fmt.Sprintf("failed to open the partition reader: err: %v", err), 1)
 	}
 	var w io.WriteCloser = os.Stdout
 	if _, err = io.Copy(w, r); err != nil {
-		return cli.NewExitError(
+		return cli.Exit(
 			fmt.Sprintf("failed to copy from: %s to stdout: err: %v", c.Args().First(), err),
 			1,
 		)
@@ -64,7 +65,7 @@ func Cat(c *cli.Context) (err error) {
 	return nil
 }
 
-func Copy(c *cli.Context) (err error) {
+func Copy(_ context.Context, c *cli.Command) (err error) {
 	if c.String("compression") != "" {
 		fmt.Fprintf(os.Stderr, "Warning: The compression flag is not respected for the copy"+
 			" command.\nIf you wish to change the compression type, use the <modify> command.")
@@ -72,7 +73,7 @@ func Copy(c *cli.Context) (err error) {
 
 	privateKey, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError("Unable to load key: "+err.Error(), 1)
+		return cli.Exit("Unable to load key: "+err.Error(), 1)
 	}
 
 	var r io.ReadCloser
@@ -92,7 +93,7 @@ func Copy(c *cli.Context) (err error) {
 		r, err = os.Open(c.Args().First())
 		defer r.Close()
 		if err != nil {
-			return cli.NewExitError(err, 1)
+			return cli.Exit(err.Error(), 1)
 		}
 
 		dstPath := c.Args().Get(1)
@@ -103,10 +104,10 @@ func Copy(c *cli.Context) (err error) {
 		vfile, err = virtualImage.OpenFile(privateKey, dstPath)
 		defer wclose(vfile)
 		if err != nil {
-			return cli.NewExitError(err, 1)
+			return cli.Exit(err.Error(), 1)
 		}
 		if err = vfile.CopyTo(c.Args().First()); err != nil {
-			return cli.NewExitError(err, 1)
+			return cli.Exit(err.Error(), 1)
 		}
 		return nil
 	case copyinstdin:
@@ -114,41 +115,41 @@ func Copy(c *cli.Context) (err error) {
 		vfile, err = virtualImage.OpenFile(privateKey, c.Args().Get(1))
 		defer wclose(vfile)
 		if err != nil {
-			return cli.NewExitError(err, 1)
+			return cli.Exit(err.Error(), 1)
 		}
 		w = vfile
 	case copyout:
 		vfile, err = virtualImage.OpenFile(privateKey, c.Args().First())
 		defer wclose(vfile)
 		if err != nil {
-			return cli.NewExitError(err, 1)
+			return cli.Exit(err.Error(), 1)
 		}
 		if err = vfile.CopyFrom(c.Args().Get(1)); err != nil {
-			return cli.NewExitError(fmt.Sprintf("%v", err), 1)
+			return cli.Exit(fmt.Sprintf("%v", err), 1)
 		}
 		return nil
 	case parseError:
-		return cli.NewExitError(fmt.Sprintln("no artifact or sdimage provided"), 1)
+		return cli.Exit(fmt.Sprintln("no artifact or sdimage provided"), 1)
 	case argerror:
-		return cli.NewExitError(fmt.Sprintf("got %d arguments, wants two", c.NArg()), 1)
+		return cli.Exit(fmt.Sprintf("got %d arguments, wants two", c.NArg()), 1)
 	default:
-		return cli.NewExitError("critical error", 1)
+		return cli.Exit("critical error", 1)
 	}
 
 	_, err = io.Copy(w, r)
 	if err != nil {
-		return cli.NewExitError(err, 1)
+		return cli.Exit(err.Error(), 1)
 	}
 	return nil
 }
 
 // Install installs a file from the host filesystem or directory onto either
 // a mender artifact, or an sdimg.
-func Install(c *cli.Context) (err error) {
+func Install(_ context.Context, c *cli.Command) (err error) {
 
 	privateKey, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError("Unable to load key: "+err.Error(), 1)
+		return cli.Exit("Unable to load key: "+err.Error(), 1)
 	}
 
 	wclose := func(w io.Closer) {
@@ -165,7 +166,7 @@ func Install(c *cli.Context) (err error) {
 		directory := c.Bool("directory")
 		var perm os.FileMode
 		if c.Int("mode") == 0 && !directory {
-			return cli.NewExitError("File permissions needs to be set, if you are simply copying,"+
+			return cli.Exit("File permissions needs to be set, if you are simply copying,"+
 				" the cp command should fit your needs", 1)
 		}
 		perm = os.FileMode(c.Int("mode"))
@@ -173,23 +174,23 @@ func Install(c *cli.Context) (err error) {
 			vdir, err := virtualImage.OpenDir(privateKey, c.Args().First())
 			defer wclose(vdir)
 			if err != nil {
-				return cli.NewExitError(err, 1)
+				return cli.Exit(err.Error(), 1)
 			}
 
 			if err = vdir.Create(); err != nil {
-				return cli.NewExitError(err, 1)
+				return cli.Exit(err.Error(), 1)
 			}
 			return nil
 		}
 		f, err := os.Open(c.Args().First())
 		defer f.Close()
 		if err != nil {
-			return cli.NewExitError(fmt.Sprintf("%v", err), 1)
+			return cli.Exit(fmt.Sprintf("%v", err), 1)
 		}
 
 		tfName, err := createTmpFileWithPerm(c, f, perm)
 		if err != nil {
-			return cli.NewExitError(fmt.Sprintf("%v", err), 1)
+			return cli.Exit(fmt.Sprintf("%v", err), 1)
 		}
 
 		Log.Debugf("Created tempfile: %s", tfName)
@@ -203,23 +204,23 @@ func Install(c *cli.Context) (err error) {
 		vfile, err := virtualImage.OpenFile(privateKey, c.Args().Get(1))
 		defer wclose(vfile)
 		if err != nil {
-			return cli.NewExitError(fmt.Sprintf("%v", err), 1)
+			return cli.Exit(fmt.Sprintf("%v", err), 1)
 		}
 
 		if err = vfile.CopyTo(tfName); err != nil {
-			return cli.NewExitError(err, 1)
+			return cli.Exit(err.Error(), 1)
 		}
 		return nil
 	case parseError:
-		return cli.NewExitError("No artifact or sdimg provided", 1)
+		return cli.Exit("No artifact or sdimg provided", 1)
 	case argerror:
-		return cli.NewExitError(fmt.Sprintf("Wrong number of arguments, got %d", c.NArg()), 1)
+		return cli.Exit(fmt.Sprintf("Wrong number of arguments, got %d", c.NArg()), 1)
 	default:
-		return cli.NewExitError("Unrecognized parse error", 1)
+		return cli.Exit("Unrecognized parse error", 1)
 	}
 }
 
-func Remove(c *cli.Context) (err error) {
+func Remove(_ context.Context, c *cli.Command) (err error) {
 	wclose := func(w io.Closer) {
 		if w == nil {
 			return
@@ -232,19 +233,19 @@ func Remove(c *cli.Context) (err error) {
 
 	privateKey, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError("Unable to load key: "+err.Error(), 1)
+		return cli.Exit("Unable to load key: "+err.Error(), 1)
 	}
 
 	if c.NArg() != 1 {
-		return cli.NewExitError(fmt.Sprintf("Got %d arguments, wants one", c.NArg()), 1)
+		return cli.Exit(fmt.Sprintf("Got %d arguments, wants one", c.NArg()), 1)
 	}
 	if !isimg.MatchString(c.Args().First()) {
-		return cli.NewExitError("The input image does not have a valid extension", 1)
+		return cli.Exit("The input image does not have a valid extension", 1)
 	}
 	f, err := virtualImage.OpenFile(privateKey, c.Args().First())
 	defer wclose(f)
 	if err != nil {
-		return cli.NewExitError(fmt.Sprintf("failed to open the partition reader: err: %v", err), 1)
+		return cli.Exit(fmt.Sprintf("failed to open the partition reader: err: %v", err), 1)
 	}
 	return f.Delete(c.Bool("recursive"))
 }
@@ -258,7 +259,7 @@ const (
 	argerror
 )
 
-func parseCLIOptions(c *cli.Context) int {
+func parseCLIOptions(c *cli.Command) int {
 
 	// If the -d flag is passed, parse for installing a directory
 	if c.Bool("directory") {
@@ -299,7 +300,7 @@ func parseCLIOptions(c *cli.Context) int {
 
 // createTmpFileWithPerm Takes a file, and creates a temp-file copy of the
 // current file, with the permissions given by perm.
-func createTmpFileWithPerm(c *cli.Context, f *os.File, perm os.FileMode) (string, error) {
+func createTmpFileWithPerm(c *cli.Command, f *os.File, perm os.FileMode) (string, error) {
 
 	tmpDir := c.String("tmp")
 	td, err := os.MkdirTemp(tmpDir, "mender-artifact-install")

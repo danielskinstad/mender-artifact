@@ -31,7 +31,7 @@ import (
 	"github.com/mendersoftware/mender-artifact/handlers"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 type unpackedArtifact struct {
@@ -125,7 +125,7 @@ type SigningKey interface {
 	artifact.Verifier
 }
 
-func getKey(c *cli.Context) (SigningKey, error) {
+func getKey(c *cli.Command) (SigningKey, error) {
 	var chosenOptions []string
 	possibleOptions := []string{
 		"key",
@@ -168,14 +168,14 @@ func getKey(c *cli.Context) (SigningKey, error) {
 			"modify":             true,
 			"copy":               true,
 		}
-		if publicKeyCommands[c.Command.Name] {
+		if publicKeyCommands[c.Name] {
 			return artifact.NewPKIVerifier(key)
 		}
-		if privateKeyCommands[c.Command.Name] {
+		if privateKeyCommands[c.Name] {
 			return artifact.NewPKISigner(key)
 		}
 		return nil, fmt.Errorf("unsupported command %q with %q flag, "+
-			"please add command to allowlist", c.Command.Name, "key")
+			"please add command to allowlist", c.Name, "key")
 	case "gcp-kms-key":
 		return gcp.NewKMSSigner(context.TODO(), c.String("gcp-kms-key"))
 	case "vault-transit-key":

@@ -15,12 +15,13 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 
 	"github.com/mendersoftware/mender-artifact/areader"
 	"github.com/mendersoftware/mender-artifact/artifact"
@@ -58,25 +59,25 @@ func validate(art io.Reader, key artifact.Verifier) error {
 	return nil
 }
 
-func validateArtifact(c *cli.Context) error {
+func validateArtifact(_ context.Context, c *cli.Command) error {
 	if c.NArg() == 0 {
-		return cli.NewExitError("Nothing specified, nothing validated. \nMaybe you wanted"+
+		return cli.Exit("Nothing specified, nothing validated. \nMaybe you wanted"+
 			" to say 'mender-artifact validate <pathspec>'?", errArtifactInvalidParameters)
 	}
 
 	key, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError(err.Error(), errArtifactInvalidParameters)
+		return cli.Exit(err.Error(), errArtifactInvalidParameters)
 	}
 
 	art, err := os.Open(c.Args().First())
 	if err != nil {
-		return cli.NewExitError("Can not open artifact: "+err.Error(), errArtifactOpen)
+		return cli.Exit("Can not open artifact: "+err.Error(), errArtifactOpen)
 	}
 	defer art.Close()
 
 	if err := validate(art, key); err != nil {
-		return cli.NewExitError(err.Error(), errArtifactInvalid)
+		return cli.Exit(err.Error(), errArtifactInvalid)
 	}
 
 	fmt.Printf("Artifact file '%s' validated successfully\n", c.Args().First())

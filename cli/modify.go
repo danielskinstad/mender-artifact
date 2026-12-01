@@ -15,38 +15,39 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 
 	"github.com/mendersoftware/mender-artifact/artifact"
 )
 
-func modifyArtifact(c *cli.Context) (err error) {
-	comp, err := artifact.NewCompressorFromId(c.GlobalString("compression"))
+func modifyArtifact(_ context.Context, c *cli.Command) (err error) {
+	comp, err := artifact.NewCompressorFromId(c.Root().String("compression"))
 	if err != nil {
-		return cli.NewExitError(
-			"compressor '"+c.GlobalString("compression")+"' is not supported: "+err.Error(),
+		return cli.Exit(
+			"compressor '"+c.Root().String("compression")+"' is not supported: "+err.Error(),
 			1,
 		)
 	}
 
 	privateKey, err := getKey(c)
 	if err != nil {
-		return cli.NewExitError("Unable to load key: "+err.Error(), 1)
+		return cli.Exit("Unable to load key: "+err.Error(), 1)
 	}
 
 	if c.NArg() == 0 {
-		return cli.NewExitError("Nothing specified, nothing will be modified. \n"+
+		return cli.Exit("Nothing specified, nothing will be modified. \n"+
 			"Maybe you wanted to say 'mender-artifact modify <pathspec>'?", 1)
 	}
 
 	if _, err := os.Stat(c.Args().First()); err != nil && os.IsNotExist(err) {
-		return cli.NewExitError("File ["+c.Args().First()+"] does not exist.", 1)
+		return cli.Exit("File ["+c.Args().First()+"] does not exist.", 1)
 	}
 
 	var image VPImage
@@ -57,13 +58,13 @@ func modifyArtifact(c *cli.Context) (err error) {
 	}
 
 	if err != nil {
-		return cli.NewExitError("Error selecting images for modification: "+err.Error(), 1)
+		return cli.Exit("Error selecting images for modification: "+err.Error(), 1)
 	}
 	defer func() {
 		if err == nil {
 			err = image.Close()
 			if err != nil {
-				err = cli.NewExitError("Error closing image: "+err.Error(), 1)
+				err = cli.Exit("Error closing image: "+err.Error(), 1)
 			}
 		} else {
 			image.Close()
@@ -72,7 +73,7 @@ func modifyArtifact(c *cli.Context) (err error) {
 
 	image.dirtyImage()
 	if err := modifyExisting(c, image); err != nil {
-		return cli.NewExitError("Error modifying artifact["+c.Args().First()+"]: "+
+		return cli.Exit("Error modifying artifact["+c.Args().First()+"]: "+
 			err.Error(), 1)
 	}
 
@@ -80,7 +81,7 @@ func modifyArtifact(c *cli.Context) (err error) {
 }
 
 // oblivious to whether the file exists beforehand
-func modifyArtifactInfoName(c *cli.Context, name string, image VPImage) error {
+func modifyArtifactInfoName(c *cli.Command, name string, image VPImage) error {
 	art, isArt := image.(*ModImageArtifact)
 	if isArt {
 		// For artifacts, modify name in attributes.
@@ -134,7 +135,7 @@ func modifyVerificationKey(newKey string, image VPImage) error {
 	return CopyIntoImage(newKey, image, "/etc/mender/artifact-verify-key.pem")
 }
 
-func modifyMenderConfVar(c *cli.Context, confKey, confValue string, image VPImage) error {
+func modifyMenderConfVar(c *cli.Command, confKey, confValue string, image VPImage) error {
 	confFile := "/etc/mender/mender.conf"
 
 	tmpDir := c.String("tmp")
@@ -175,7 +176,7 @@ func modifyMenderConfVar(c *cli.Context, confKey, confValue string, image VPImag
 }
 
 func extractKeyValuesIfArtifact(
-	ctx *cli.Context,
+	ctx *cli.Command,
 	key string,
 	image VPImage,
 ) (*map[string]string, error) {
@@ -192,7 +193,7 @@ func extractKeyValuesIfArtifact(
 	return keyValues, nil
 }
 
-func modifyExisting(c *cli.Context, image VPImage) error {
+func modifyExisting(c *cli.Command, image VPImage) error {
 	if c.String("server-uri") != "" {
 		if err := modifyMenderConfVar(c, "ServerURL",
 			c.String("server-uri"), image); err != nil {
@@ -232,7 +233,7 @@ func modifyExisting(c *cli.Context, image VPImage) error {
 	return nil
 }
 
-func modifyArtifactAttributes(c *cli.Context, image VPImage) error {
+func modifyArtifactAttributes(c *cli.Command, image VPImage) error {
 	if c.String("artifact-name") != "" {
 		if err := modifyArtifactInfoName(c, c.String("artifact-name"), image); err != nil {
 			return err
@@ -277,7 +278,7 @@ func modifyArtifactAttributes(c *cli.Context, image VPImage) error {
 	return nil
 }
 
-func modifyPayloadAttributes(c *cli.Context, image VPImage) error {
+func modifyPayloadAttributes(c *cli.Command, image VPImage) error {
 	err := modifyPayloadProvidesDepends(c, image)
 	if err != nil {
 		return err
@@ -296,7 +297,7 @@ func modifyPayloadAttributes(c *cli.Context, image VPImage) error {
 	return nil
 }
 
-func modifyPayloadProvidesDepends(c *cli.Context, image VPImage) error {
+func modifyPayloadProvidesDepends(c *cli.Command, image VPImage) error {
 	keyValues, err := extractKeyValuesIfArtifact(c, "depends", image)
 	// The unconditional cast usage here is safe due to the
 	// `extractKeyValuesIfArtifact` call above, which will return error if
@@ -348,7 +349,7 @@ func modifyPayloadProvidesDepends(c *cli.Context, image VPImage) error {
 	return nil
 }
 
-func modifyPayloadMetaData(c *cli.Context, image VPImage) error {
+func modifyPayloadMetaData(c *cli.Command, image VPImage) error {
 	art, isArt := image.(*ModImageArtifact)
 
 	metaData, augMetaData, err := makeMetaData(c)
@@ -371,7 +372,7 @@ func modifyPayloadMetaData(c *cli.Context, image VPImage) error {
 	return nil
 }
 
-func modifyPayloadClearsProvides(c *cli.Context, image VPImage) error {
+func modifyPayloadClearsProvides(c *cli.Command, image VPImage) error {
 	art, isArt := image.(*ModImageArtifact)
 
 	if c.IsSet(clearsProvidesFlag) {

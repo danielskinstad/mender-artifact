@@ -22,7 +22,7 @@ import (
 	"strings"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 const (
@@ -102,7 +102,7 @@ func FormatSize(bytes int64) string {
 // CheckArtifactSize checks the Artifact file size against configured limits
 // Returns error if max limit exceeded (and deletes file)
 // Logs warning if warn limit exceeded (keeps file)
-func CheckArtifactSize(outputPath string, ctx *cli.Context) error {
+func CheckArtifactSize(outputPath string, ctx *cli.Command) error {
 	// Get file info
 	fi, err := os.Stat(outputPath)
 	if err != nil {

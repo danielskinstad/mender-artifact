@@ -26,7 +26,7 @@ import (
 	"io"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 
 	"github.com/mendersoftware/mender-artifact/artifact"
 	"github.com/mendersoftware/mender-artifact/artifact/stage"
@@ -41,13 +41,13 @@ func writeRootfsImageChecksum(rootfsFilename string,
 	chk := artifact.NewWriterChecksum(io.Discard)
 	payload, err := os.Open(rootfsFilename)
 	if err != nil {
-		return cli.NewExitError(
+		return cli.Exit(
 			fmt.Sprintf("Failed to open the payload file: %q", rootfsFilename),
 			1,
 		)
 	}
 	if _, err = io.Copy(chk, payload); err != nil {
-		return cli.NewExitError("Failed to generate the checksum for the payload", 1)
+		return cli.Exit("Failed to generate the checksum for the payload", 1)
 	}
 	checksum := string(chk.Checksum())
 
@@ -74,7 +74,7 @@ func writeRootfsImageChecksum(rootfsFilename string,
 
 // getCompatibleDevices returns the device types from either --device-type or --compatible-types
 // flag. Both flags are mutually exclusive and at least one must be provided.
-func getCompatibleDevices(c *cli.Context) []string {
+func getCompatibleDevices(c *cli.Command) []string {
 	deviceTypes := c.StringSlice("device-type")
 	if len(deviceTypes) > 0 {
 		return deviceTypes
@@ -82,10 +82,10 @@ func getCompatibleDevices(c *cli.Context) []string {
 	return c.StringSlice("compatible-types")
 }
 
-func validateInput(c *cli.Context) error {
+func validateInput(c *cli.Command) error {
 	// Version 2 and 3 validation.
 	fileMissing := false
-	if c.Command.Name != "bootstrap-artifact" {
+	if c.Name != "bootstrap-artifact" {
 		if len(c.String("file")) == 0 {
 			fileMissing = true
 		}
@@ -99,7 +99,7 @@ func validateInput(c *cli.Context) error {
 			"use --compatible-types instead")
 	}
 	if hasDeviceType && hasCompatibleTypes {
-		return cli.NewExitError(
+		return cli.Exit(
 			"`device-type` and `compatible-types` are mutually exclusive",
 			errArtifactInvalidParameters,
 		)
@@ -107,14 +107,14 @@ func validateInput(c *cli.Context) error {
 
 	if !hasDeviceType && !hasCompatibleTypes ||
 		len(c.String("artifact-name")) == 0 || fileMissing {
-		return cli.NewExitError(
+		return cli.Exit(
 			"must provide `compatible-types`, `artifact-name` and `file`",
 			errArtifactInvalidParameters,
 		)
 	}
 	if len(strings.Fields(c.String("artifact-name"))) > 1 {
 		// check for whitespace in artifact-name
-		return cli.NewExitError(
+		return cli.Exit(
 			"whitespace is not allowed in the artifact-name",
 			errArtifactInvalidParameters,
 		)
@@ -122,14 +122,14 @@ func validateInput(c *cli.Context) error {
 	return nil
 }
 
-func createRootfsFromSSH(c *cli.Context) (string, error) {
+func createRootfsFromSSH(c *cli.Command) (string, error) {
 	_, err := utils.GetBinaryPath("blkid")
 	if err != nil {
 		Log.Warnf("Skipping running fsck on the Artifact: %v", errBlkidNotFound)
 	}
 	rootfsFilename, err := getDeviceSnapshot(c)
 	if err != nil {
-		return rootfsFilename, cli.NewExitError("SSH error: "+err.Error(), 1)
+		return rootfsFilename, cli.Exit("SSH error: "+err.Error(), 1)
 	}
 
 	// check for blkid and get filesystem type
@@ -138,7 +138,7 @@ func createRootfsFromSSH(c *cli.Context) (string, error) {
 		if err == errBlkidNotFound {
 			return rootfsFilename, nil
 		}
-		return rootfsFilename, cli.NewExitError(
+		return rootfsFilename, cli.Exit(
 			"imgFilesystemType error: "+err.Error(),
 			errArtifactCreate,
 		)
@@ -155,19 +155,19 @@ func createRootfsFromSSH(c *cli.Context) (string, error) {
 
 	}
 	if err != nil {
-		return rootfsFilename, cli.NewExitError("runFsck error: "+err.Error(), errArtifactCreate)
+		return rootfsFilename, cli.Exit("runFsck error: "+err.Error(), errArtifactCreate)
 	}
 
 	return rootfsFilename, nil
 }
 
-func makeEmptyUpdates(ctx *cli.Context) (*awriter.Updates, error) {
+func makeEmptyUpdates(ctx *cli.Command) (*awriter.Updates, error) {
 	handler := handlers.NewBootstrapArtifact()
 
 	dataFiles := make([](*handlers.DataFile), 0)
 	if err := handler.SetUpdateFiles(dataFiles); err != nil {
-		return nil, cli.NewExitError(
-			err,
+		return nil, cli.Exit(
+			err.Error(),
 			1,
 		)
 	}
@@ -178,11 +178,11 @@ func makeEmptyUpdates(ctx *cli.Context) (*awriter.Updates, error) {
 	return upd, nil
 }
 
-func writeBootstrapArtifact(c *cli.Context) error {
-	comp, err := artifact.NewCompressorFromId(c.GlobalString("compression"))
+func writeBootstrapArtifact(_ context.Context, c *cli.Command) error {
+	comp, err := artifact.NewCompressorFromId(c.Root().String("compression"))
 	if err != nil {
-		return cli.NewExitError(
-			"compressor '"+c.GlobalString("compression")+"' is not supported: "+err.Error(),
+		return cli.Exit(
+			"compressor '"+c.Root().String("compression")+"' is not supported: "+err.Error(),
 			1,
 		)
 	}
@@ -207,7 +207,7 @@ func writeBootstrapArtifact(c *cli.Context) error {
 	} else {
 		f, err := os.Create(name)
 		if err != nil {
-			return cli.NewExitError(
+			return cli.Exit(
 				"can not create bootstrap artifact file: "+err.Error(),
 				errArtifactCreate,
 			)
@@ -218,7 +218,7 @@ func writeBootstrapArtifact(c *cli.Context) error {
 
 	aw, err := artifactWriter(c, comp, w, version)
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	compatibleDevices := getCompatibleDevices(c)
@@ -264,16 +264,16 @@ func writeBootstrapArtifact(c *cli.Context) error {
 			Bootstrap:  true,
 		})
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 	return nil
 }
 
-func writeRootfs(c *cli.Context) error {
-	comp, err := artifact.NewCompressorFromId(c.GlobalString("compression"))
+func writeRootfs(_ context.Context, c *cli.Command) error {
+	comp, err := artifact.NewCompressorFromId(c.Root().String("compression"))
 	if err != nil {
-		return cli.NewExitError(
-			"compressor '"+c.GlobalString("compression")+"' is not supported: "+err.Error(),
+		return cli.Exit(
+			"compressor '"+c.Root().String("compression")+"' is not supported: "+err.Error(),
 			1,
 		)
 	}
@@ -297,11 +297,11 @@ func writeRootfs(c *cli.Context) error {
 		rootfsFilename, err = createRootfsFromSSH(c)
 		defer os.Remove(rootfsFilename)
 		if err != nil {
-			return cli.NewExitError(err.Error(), errArtifactCreate)
+			return cli.Exit(err.Error(), errArtifactCreate)
 		}
 		showprovides, err = showProvides(c)
 		if err != nil {
-			return cli.NewExitError(err.Error(), errArtifactCreate)
+			return cli.Exit(err.Error(), errArtifactCreate)
 		}
 	}
 
@@ -312,7 +312,7 @@ func writeRootfs(c *cli.Context) error {
 	case 3:
 		h = handlers.NewRootfsV3(rootfsFilename)
 	default:
-		return cli.NewExitError(
+		return cli.Exit(
 			fmt.Sprintf("Artifact version %d is not supported", version),
 			errArtifactUnsupportedVersion,
 		)
@@ -328,7 +328,7 @@ func writeRootfs(c *cli.Context) error {
 	} else {
 		f, err := os.Create(name)
 		if err != nil {
-			return cli.NewExitError(
+			return cli.Exit(
 				"can not create artifact file: "+err.Error(),
 				errArtifactCreate,
 			)
@@ -339,12 +339,12 @@ func writeRootfs(c *cli.Context) error {
 
 	aw, err := artifactWriter(c, comp, w, version)
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	scr, err := scripts(c.StringSlice("script"))
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	compatibleDevices := getCompatibleDevices(c)
@@ -373,8 +373,8 @@ func writeRootfs(c *cli.Context) error {
 	if !c.Bool("no-checksum-provide") {
 		legacy := c.Bool("legacy-rootfs-image-checksum")
 		if err = writeRootfsImageChecksum(rootfsFilename, typeInfoV3, legacy); err != nil {
-			return cli.NewExitError(
-				errors.Wrap(err, "Failed to write the `rootfs-image.checksum` to the artifact"),
+			return cli.Exit(
+				errors.Wrap(err, "Failed to write the `rootfs-image.checksum` to the artifact").Error(),
 				1,
 			)
 		}
@@ -399,7 +399,7 @@ func writeRootfs(c *cli.Context) error {
 			TypeInfoV3: typeInfoV3,
 		})
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	return checkArtifactSizeLimits(name, c)
@@ -426,7 +426,7 @@ func reportProgress(c context.Context, state chan string) {
 	}
 }
 
-func artifactWriter(c *cli.Context, comp artifact.Compressor, w io.Writer,
+func artifactWriter(c *cli.Command, comp artifact.Compressor, w io.Writer,
 	ver int) (*awriter.Writer, error) {
 	privateKey, err := getKey(c)
 	if err != nil {
@@ -442,19 +442,19 @@ func artifactWriter(c *cli.Context, comp artifact.Compressor, w io.Writer,
 	return awriter.NewWriter(w, comp), nil
 }
 
-func makeUpdates(ctx *cli.Context) (*awriter.Updates, error) {
+func makeUpdates(ctx *cli.Command) (*awriter.Updates, error) {
 	version := ctx.Int("version")
 
 	var handler, augmentHandler handlers.Composer
 	switch version {
 	case 2:
-		return nil, cli.NewExitError(
+		return nil, cli.Exit(
 			"Module images need at least artifact format version 3",
 			errArtifactInvalidParameters)
 	case 3:
 		handler = handlers.NewModuleImage(ctx.String("type"))
 	default:
-		return nil, cli.NewExitError(
+		return nil, cli.Exit(
 			fmt.Sprintf("unsupported artifact version: %v", version),
 			errArtifactUnsupportedVersion,
 		)
@@ -465,8 +465,8 @@ func makeUpdates(ctx *cli.Context) (*awriter.Updates, error) {
 		dataFiles = append(dataFiles, &handlers.DataFile{Name: file})
 	}
 	if err := handler.SetUpdateFiles(dataFiles); err != nil {
-		return nil, cli.NewExitError(
-			err,
+		return nil, cli.Exit(
+			err.Error(),
 			1,
 		)
 	}
@@ -482,8 +482,8 @@ func makeUpdates(ctx *cli.Context) (*awriter.Updates, error) {
 			dataFiles = append(dataFiles, &handlers.DataFile{Name: file})
 		}
 		if err := augmentHandler.SetUpdateAugmentFiles(dataFiles); err != nil {
-			return nil, cli.NewExitError(
-				err,
+			return nil, cli.Exit(
+				err.Error(),
 				1,
 			)
 		}
@@ -496,7 +496,7 @@ func makeUpdates(ctx *cli.Context) (*awriter.Updates, error) {
 // makeTypeInfo returns the type-info provides and depends and the augmented
 // type-info provides and depends, or nil.
 func makeTypeInfo(
-	ctx *cli.Context,
+	ctx *cli.Command,
 	typ string,
 ) (*artifact.TypeInfoV3, *artifact.TypeInfoV3, error) {
 	// Make key value pairs from the type-info fields supplied on command
@@ -618,7 +618,7 @@ func getSoftwareVersion(
 // applySoftwareVersionToTypeInfoProvides returns a new mapping, enriched with provides
 // for the software version; the mapping provided as argument is not modified
 func applySoftwareVersionToTypeInfoProvides(
-	ctx *cli.Context,
+	ctx *cli.Command,
 	typeInfoProvides artifact.TypeInfoProvides,
 ) artifact.TypeInfoProvides {
 	result := make(map[string]string)
@@ -629,10 +629,10 @@ func applySoftwareVersionToTypeInfoProvides(
 	softwareFilesystem := ctx.String(softwareFilesystemFlag)
 	softwareName := ctx.String(softwareNameFlag)
 	softwareNameDefault := ""
-	if ctx.Command.Name == "module-image" {
+	if ctx.Name == "module-image" {
 		softwareNameDefault = ctx.String("type")
 	}
-	if ctx.Command.Name == "bootstrap-artifact" {
+	if ctx.Name == "bootstrap-artifact" {
 		return result
 	}
 	softwareVersion := ctx.String(softwareVersionFlag)
@@ -654,9 +654,9 @@ func applySoftwareVersionToTypeInfoProvides(
 	return result
 }
 
-func softwareVersionOverridesProvides(ctx *cli.Context, key string) bool {
-	mainCtx := ctx.Parent().Parent()
-	cmdLine := strings.Join(mainCtx.Args(), " ")
+func softwareVersionOverridesProvides(ctx *cli.Command, key string) bool {
+	mainCtx := ctx.Root()
+	cmdLine := strings.Join(mainCtx.Args().Slice(), " ")
 
 	var providesVersion string = `(-p|--provides)(\s+|=)` + regexp.QuoteMeta(key) + ":"
 	reProvidesVersion := regexp.MustCompile(providesVersion)
@@ -676,12 +676,12 @@ func softwareVersionOverridesProvides(ctx *cli.Context, key string) bool {
 	}
 }
 
-func makeClearsArtifactProvides(ctx *cli.Context) ([]string, error) {
+func makeClearsArtifactProvides(ctx *cli.Command) ([]string, error) {
 	list := ctx.StringSlice(clearsProvidesFlag)
 
 	if ctx.Bool(noDefaultClearsProvidesFlag) ||
 		ctx.Bool(noDefaultSoftwareVersionFlag) ||
-		ctx.Command.Name == "bootstrap-artifact" {
+		ctx.Name == "bootstrap-artifact" {
 		return list, nil
 	}
 
@@ -695,7 +695,7 @@ func makeClearsArtifactProvides(ctx *cli.Context) ([]string, error) {
 	var softwareName string
 	if len(ctx.String("software-name")) > 0 {
 		softwareName = ctx.String("software-name") + "."
-	} else if ctx.Command.Name == "rootfs-image" {
+	} else if ctx.Name == "rootfs-image" {
 		softwareName = ""
 		// "rootfs_image_checksum" is included for legacy
 		// reasons. Previously, "rootfs_image_checksum" was the name
@@ -709,7 +709,7 @@ func makeClearsArtifactProvides(ctx *cli.Context) ([]string, error) {
 		if softwareFilesystem == "rootfs-image" {
 			list = append(list, "artifact_group", "rootfs_image_checksum")
 		}
-	} else if ctx.Command.Name == "module-image" {
+	} else if ctx.Name == "module-image" {
 		softwareName = ctx.String("type") + "."
 	} else {
 		return nil, errors.New(
@@ -731,44 +731,44 @@ dontAdd:
 	return list, nil
 }
 
-func makeMetaData(ctx *cli.Context) (map[string]interface{}, map[string]interface{}, error) {
+func makeMetaData(ctx *cli.Command) (map[string]interface{}, map[string]interface{}, error) {
 	var metaData map[string]interface{}
 	var augmentMetaData map[string]interface{}
 
 	if len(ctx.String("meta-data")) > 0 {
 		file, err := os.Open(ctx.String("meta-data"))
 		if err != nil {
-			return metaData, augmentMetaData, cli.NewExitError(err, errArtifactInvalidParameters)
+			return metaData, augmentMetaData, cli.Exit(err.Error(), errArtifactInvalidParameters)
 		}
 		defer file.Close()
 		dec := json.NewDecoder(file)
 		err = dec.Decode(&metaData)
 		if err != nil {
-			return metaData, augmentMetaData, cli.NewExitError(err, errArtifactInvalidParameters)
+			return metaData, augmentMetaData, cli.Exit(err.Error(), errArtifactInvalidParameters)
 		}
 	}
 
 	if len(ctx.String("augment-meta-data")) > 0 {
 		file, err := os.Open(ctx.String("augment-meta-data"))
 		if err != nil {
-			return metaData, augmentMetaData, cli.NewExitError(err, errArtifactInvalidParameters)
+			return metaData, augmentMetaData, cli.Exit(err.Error(), errArtifactInvalidParameters)
 		}
 		defer file.Close()
 		dec := json.NewDecoder(file)
 		err = dec.Decode(&augmentMetaData)
 		if err != nil {
-			return metaData, augmentMetaData, cli.NewExitError(err, errArtifactInvalidParameters)
+			return metaData, augmentMetaData, cli.Exit(err.Error(), errArtifactInvalidParameters)
 		}
 	}
 
 	return metaData, augmentMetaData, nil
 }
 
-func writeModuleImage(ctx *cli.Context) error {
-	comp, err := artifact.NewCompressorFromId(ctx.GlobalString("compression"))
+func writeModuleImage(_ context.Context, ctx *cli.Command) error {
+	comp, err := artifact.NewCompressorFromId(ctx.Root().String("compression"))
 	if err != nil {
-		return cli.NewExitError(
-			"compressor '"+ctx.GlobalString("compression")+"' is not supported: "+err.Error(),
+		return cli.Exit(
+			"compressor '"+ctx.Root().String("compression")+"' is not supported: "+err.Error(),
 			1,
 		)
 	}
@@ -781,7 +781,7 @@ func writeModuleImage(ctx *cli.Context) error {
 	version := ctx.Int("version")
 
 	if version == 1 {
-		return cli.NewExitError("Mender-Artifact version 1 is not supported", 1)
+		return cli.Exit("Mender-Artifact version 1 is not supported", 1)
 	}
 
 	// Check mutual exclusivity of --device-type and --compatible-types
@@ -792,7 +792,7 @@ func writeModuleImage(ctx *cli.Context) error {
 			"use --compatible-types instead")
 	}
 	if hasDeviceType && hasCompatibleTypes {
-		return cli.NewExitError(
+		return cli.Exit(
 			"`device-type` and `compatible-types` are mutually exclusive",
 			errArtifactInvalidParameters,
 		)
@@ -800,7 +800,7 @@ func writeModuleImage(ctx *cli.Context) error {
 
 	// Either device-type or compatible-types flag is required
 	if !hasDeviceType && !hasCompatibleTypes {
-		return cli.NewExitError("The `device-type` or `compatible-types` flag is required", 1)
+		return cli.Exit("The `device-type` or `compatible-types` flag is required", 1)
 	}
 
 	upd, err := makeUpdates(ctx)
@@ -814,7 +814,7 @@ func writeModuleImage(ctx *cli.Context) error {
 	} else {
 		f, err := os.Create(name)
 		if err != nil {
-			return cli.NewExitError(
+			return cli.Exit(
 				"can not create artifact file: "+err.Error(),
 				errArtifactCreate,
 			)
@@ -825,12 +825,12 @@ func writeModuleImage(ctx *cli.Context) error {
 
 	aw, err := artifactWriter(ctx, comp, w, version)
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	scr, err := scripts(ctx.StringSlice("script"))
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	compatibleDevices := getCompatibleDevices(ctx)
@@ -878,7 +878,7 @@ func writeModuleImage(ctx *cli.Context) error {
 			AugmentMetaData:   augmentMetaData,
 		})
 	if err != nil {
-		return cli.NewExitError(err.Error(), 1)
+		return cli.Exit(err.Error(), 1)
 	}
 
 	return checkArtifactSizeLimits(name, ctx)
@@ -891,7 +891,7 @@ func extractKeyValues(params []string) (*map[string]string, error) {
 		for _, arg := range params {
 			split := strings.SplitN(arg, ":", 2)
 			if len(split) != 2 {
-				return nil, cli.NewExitError(
+				return nil, cli.Exit(
 					fmt.Sprintf("argument must have a delimiting colon: %s", arg),
 					errArtifactInvalidParameters)
 			}
@@ -902,7 +902,7 @@ func extractKeyValues(params []string) (*map[string]string, error) {
 }
 
 // SSH to remote host and dump rootfs snapshot to a local temporary file.
-func getDeviceSnapshot(c *cli.Context) (filePath string, err error) {
+func getDeviceSnapshot(c *cli.Command) (filePath string, err error) {
 	filePath = ""
 	const sshConnectedToken = "Initializing snapshot..."
 	ctx, cancel := context.WithCancel(context.Background())
@@ -961,7 +961,7 @@ func getDeviceSnapshot(c *cli.Context) (filePath string, err error) {
 	return
 }
 
-func showProvides(c *cli.Context) (providesMap map[string]string, err error) {
+func showProvides(c *cli.Command) (providesMap map[string]string, err error) {
 	const sshConnectedToken = "Initializing show-provides..."
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1038,10 +1038,10 @@ func recvSnapshot(dst io.Writer, src io.Reader) (int64, error) {
 	return written, nil
 }
 
-func checkArtifactSizeLimits(name string, c *cli.Context) error {
+func checkArtifactSizeLimits(name string, c *cli.Command) error {
 	if name != "-" {
 		if err := CheckArtifactSize(name, c); err != nil {
-			return cli.NewExitError(err.Error(), errArtifactCreate)
+			return cli.Exit(err.Error(), errArtifactCreate)
 		}
 	} else {
 		// Inform user that size limits don't apply to stdout

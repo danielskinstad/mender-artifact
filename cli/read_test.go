@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -24,7 +25,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 func TestArtifactsRead(t *testing.T) {
@@ -103,7 +104,7 @@ func TestReadArtifactOutput(t *testing.T) {
 		"--augment-meta-data", filepath.Join(tmpdir, "meta-data-augment"),
 		"--augment-file", filepath.Join(tmpdir, "updateFileAugment"),
 	}
-	err = cliContext.Run(args)
+	err = cliContext.Run(context.Background(), args)
 	require.NoError(t, err)
 
 	expectedOutput := `Mender Artifact:
@@ -154,7 +155,7 @@ Updates:
 		"-c", "testDevice",
 		"-f", filepath.Join(tmpdir, "updateFile"),
 	}
-	err = cliContext.Run(args)
+	err = cliContext.Run(context.Background(), args)
 	require.NoError(t, err)
 
 	expectedOutput = `Mender Artifact:
@@ -206,7 +207,7 @@ func TestReadBootstrapArtifactOutput(t *testing.T) {
 		"-d", "testDependKey2:testDependValue2",
 		"-d", "overrideDependKey:originalOverrideDependValue",
 	}
-	err = cliContext.Run(args)
+	err = cliContext.Run(context.Background(), args)
 	require.NoError(t, err)
 
 	oldStdout := os.Stdout
@@ -220,7 +221,7 @@ func TestReadBootstrapArtifactOutput(t *testing.T) {
 	os.Stdout = outputFile
 
 	args = []string{"mender-artifact", "read", artfile}
-	err = cliContext.Run(args)
+	err = cliContext.Run(context.Background(), args)
 	assert.NoError(t, err)
 
 	outputFile.Seek(0, 0)
@@ -259,7 +260,7 @@ func TestReadBootstrapArtifactOutput(t *testing.T) {
 }
 
 func checkMenderArtifactRead(t *testing.T, tmpdir, artfile, expected string,
-	cliContext *cli.App) {
+	cliContext *cli.Command) {
 
 	oldStdout := os.Stdout
 	defer func() {
@@ -272,7 +273,7 @@ func checkMenderArtifactRead(t *testing.T, tmpdir, artfile, expected string,
 	os.Stdout = outputFile
 
 	args := []string{"mender-artifact", "read", artfile}
-	err = cliContext.Run(args)
+	err = cliContext.Run(context.Background(), args)
 	assert.NoError(t, err)
 
 	outputFile.Seek(0, 0)

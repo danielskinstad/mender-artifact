@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 type flagChecker struct {
@@ -80,11 +80,11 @@ func (f *flagChecker) checkAllFlagsTested(t *testing.T) {
 	}
 }
 
-func getFlagsRecursive(cmd cli.Command) []string {
+func getFlagsRecursive(cmd *cli.Command) []string {
 	availableFlags := []string{}
 
 	for _, flag := range cmd.Flags {
-		names := strings.Split(flag.GetName(), ",")
+		names := flag.Names()
 		var longestName string
 		longest := -1
 		for _, name := range names {
@@ -100,7 +100,7 @@ func getFlagsRecursive(cmd cli.Command) []string {
 		}
 	}
 
-	for _, subcommand := range cmd.Subcommands {
+	for _, subcommand := range cmd.Commands {
 		availableFlags = append(availableFlags, getFlagsRecursive(subcommand)...)
 	}
 

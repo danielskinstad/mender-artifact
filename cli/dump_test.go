@@ -56,7 +56,7 @@ func runAndCollectStdout(args []string) (string, error) {
 			os.Stdout.Close()
 		}()
 
-		goRoutineErr = getCliContext().Run(args)
+		goRoutineErr = Run(args)
 	}()
 
 	printed, err := io.ReadAll(pipeR)
@@ -114,7 +114,7 @@ func testDumpContent(t *testing.T, imageType, printCmdline string) {
 	// fields that aren't typically in rootfs-images. One of these is
 	// meta-data, which we don't use at the time of writing this, but which
 	// may be used later.
-	err = getCliContext().Run([]string{"mender-artifact", "write", "module-image",
+	err = Run([]string{"mender-artifact", "write", "module-image",
 		"-o", path.Join(tmpdir, "artifact.mender"),
 		"-n", "Name",
 		"-c", "TestDevice",
@@ -174,7 +174,7 @@ func testDumpContent(t *testing.T, imageType, printCmdline string) {
 	os.RemoveAll(path.Join(tmpdir, "meta"))
 	os.RemoveAll(path.Join(tmpdir, "files"))
 
-	err = getCliContext().Run([]string{"mender-artifact", "write", "module-image",
+	err = Run([]string{"mender-artifact", "write", "module-image",
 		"-o", path.Join(tmpdir, "artifact.mender"),
 		"-n", "Name",
 		"-c", "TestDevice",

@@ -20,13 +20,13 @@ package cli
 //
 //nolint:lll
 const CustomSubcommandHelpTemplate = `NAME:
-   {{.HelpName}} - {{if .Description}}{{.Description}}{{else}}{{.Usage}}{{end}}
+   {{.FullName}} - {{if .Description}}{{.Description}}{{else}}{{.Usage}}{{end}}
 
 USAGE:
-   {{if .UsageText}}{{.UsageText}}{{else}}{{.HelpName}} command{{if .VisibleFlags}} [command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}{{end}}
+   {{if .UsageText}}{{.UsageText}}{{else}}{{.FullName}} command{{if .VisibleFlags}} [command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}{{end}}
 {{if .VisibleFlags}}{{$reqs:=false}}{{range .VisibleFlags}}{{if .IsRequired}}{{$reqs = true}}{{end}}{{end}}
 {{- if $reqs}}
-REQUIRED ARGUMENTS:{{range .VisibleFlags}}{{if or .IsRequired (eq .GetName "compatible-types, c")}}
+REQUIRED ARGUMENTS:{{range .VisibleFlags}}{{if or .IsRequired (eq (index .Names 0) "compatible-types")}}
    {{.}}{{end}}{{end}}{{end}}
 
 OPTIONS:

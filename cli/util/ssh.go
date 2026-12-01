@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 type SSHCommand struct {
@@ -38,7 +38,7 @@ type SSHCommand struct {
 	errChan chan error
 }
 
-func StartSSHCommand(c *cli.Context,
+func StartSSHCommand(c *cli.Command,
 	_ctx context.Context,
 	cancel context.CancelFunc,
 	command string,

@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,7 +28,7 @@ import (
 	"github.com/mendersoftware/mender-artifact/handlers"
 
 	"github.com/pkg/errors"
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 type dumpFileStore struct {
@@ -35,17 +36,17 @@ type dumpFileStore struct {
 	args    *[]string
 }
 
-func DumpCommand(c *cli.Context) error {
+func DumpCommand(_ context.Context, c *cli.Command) error {
 	var dumpArgs []string
 
 	if c.NArg() != 1 {
-		return cli.NewExitError("Need to specify exactly one Artifact with dump command",
+		return cli.Exit("Need to specify exactly one Artifact with dump command",
 			errArtifactInvalidParameters)
 	}
 
 	art, err := os.Open(c.Args().First())
 	if err != nil {
-		return cli.NewExitError(fmt.Sprintf(
+		return cli.Exit(fmt.Sprintf(
 			"Error opening Artifact: %s", err.Error()),
 			errArtifactOpen)
 	}
@@ -74,7 +75,7 @@ func DumpCommand(c *cli.Context) error {
 	if len(c.String("scripts")) > 0 {
 		err = os.MkdirAll(c.String("scripts"), 0755)
 		if err != nil {
-			return cli.NewExitError(fmt.Sprintf(
+			return cli.Exit(fmt.Sprintf(
 				"Could not create directory: %s", err.Error()), errSystemError)
 		}
 		ar.ScriptsReadCallback = scriptsReadCallback
@@ -82,7 +83,7 @@ func DumpCommand(c *cli.Context) error {
 
 	err = ar.ReadArtifactHeaders()
 	if err != nil {
-		return cli.NewExitError(fmt.Sprintf("Error dumping Artifact: %s",
+		return cli.Exit(fmt.Sprintf("Error dumping Artifact: %s",
 			err.Error()), errArtifactInvalid)
 	}
 
@@ -102,10 +103,10 @@ func DumpCommand(c *cli.Context) error {
 	return nil
 }
 
-func dumpPayloads(c *cli.Context, ar *areader.Reader, dumpArgs *[]string) error {
+func dumpPayloads(c *cli.Command, ar *areader.Reader, dumpArgs *[]string) error {
 	handlers := ar.GetHandlers()
 	if len(handlers) != 1 {
-		return cli.NewExitError("The dump command can handle one payload only",
+		return cli.Exit("The dump command can handle one payload only",
 			errArtifactUnsupportedFeature)
 	}
 
@@ -128,7 +129,7 @@ func dumpPayloads(c *cli.Context, ar *areader.Reader, dumpArgs *[]string) error 
 
 	err := ar.ReadArtifactData()
 	if err != nil {
-		return cli.NewExitError(fmt.Sprintf("Error dumping Artifact: %s",
+		return cli.Exit(fmt.Sprintf("Error dumping Artifact: %s",
 			err.Error()), errArtifactInvalid)
 	}
 
@@ -142,7 +143,7 @@ func dumpMetaData(
 ) error {
 	err := os.MkdirAll(metaDataDir, 0755)
 	if err != nil {
-		return cli.NewExitError(fmt.Sprintf(
+		return cli.Exit(fmt.Sprintf(
 			"Unable to create directory: %s", err.Error()), errSystemError)
 	}
 
@@ -170,7 +171,7 @@ func dumpMetaData(
 		metaDataFd, err := os.OpenFile(fullPath,
 			os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 		if err != nil {
-			return cli.NewExitError(fmt.Sprintf(
+			return cli.Exit(fmt.Sprintf(
 				"Unable to create meta-data file: %s", err.Error()), errSystemError)
 		}
 		defer metaDataFd.Close()

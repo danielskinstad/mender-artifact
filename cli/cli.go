@@ -15,6 +15,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -22,7 +23,7 @@ import (
 
 	"github.com/mendersoftware/mender-artifact/artifact"
 
-	"github.com/urfave/cli"
+	"github.com/urfave/cli/v3"
 )
 
 const (
@@ -60,7 +61,7 @@ var menderAppHelpTemplate = `NAME:
    {{.Name}}{{if .Usage}} - {{.Usage}}{{end}}
 
 USAGE:
-   {{if .UsageText}}{{.UsageText}}{{else}}{{.HelpName}} {{if .VisibleFlags}}[global options]{{end}}{{if .Commands}} command [command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}{{end}}{{if .Version}}{{if not .HideVersion}}
+   {{if .UsageText}}{{.UsageText}}{{else}}{{.FullName}} {{if .VisibleFlags}}[global options]{{end}}{{if .Commands}} command [command options]{{end}} {{if .ArgsUsage}}{{.ArgsUsage}}{{else}}[arguments...]{{end}}{{end}}{{if .Version}}{{if not .HideVersion}}
 
 VERSION:
    {{.Version}}{{end}}{{end}}{{if .Description}}
@@ -86,63 +87,64 @@ GLOBAL OPTIONS:
        a global option
 `
 
-func applyCompressionInCommand(c *cli.Context) error {
+func applyCompressionInCommand(ctx context.Context, c *cli.Command) (context.Context, error) {
 	// Let --compression argument work after command as well. Latest one
 	// applies.
 	if c.String("compression") != "" {
-		_ = c.GlobalSet("compression", c.String("compression"))
+		_ = c.Root().Set("compression", c.String("compression"))
 	}
-	return nil
+	return ctx, nil
 }
 
 func Run(args []string) error {
-	return getCliContext().Run(args)
+	return getCliContext().Run(context.Background(), args)
 }
 
-func getCliContext() *cli.App {
-	app := cli.NewApp()
+func getCliContext() *cli.Command {
+	app := &cli.Command{}
 	app.Name = "mender-artifact"
 	app.Usage = "interface for manipulating Mender artifacts"
 	app.UsageText = "mender-artifact [--version][--help] <command> [<args>]"
 	app.Version = Version
 
-	app.Author = "Northern.tech AS"
-	app.Email = "contact@northern.tech"
+	app.Authors = []any{"Northern.tech AS <contact@northern.tech>"}
 
-	app.EnableBashCompletion = true
+	app.EnableShellCompletion = true
 
 	compressors := artifact.GetRegisteredCompressorIds()
 
-	compressionFlag := cli.StringFlag{
+	compressionFlag := &cli.StringFlag{
 		Name: "compression",
 		Usage: fmt.Sprintf("Compression to use for the artifact, "+
 			"currently supports: %v.", strings.Join(compressors, ", ")),
 	}
-	globalCompressionFlag := compressionFlag
+	globalCompressionFlag := *compressionFlag
 	// The global flag is the last fallback, so here we provide a default.
 	globalCompressionFlag.Value = "gzip"
 	globalCompressionFlag.Hidden = true
+	globalCompressionFlag.Local = true
 
-	privateKeyFlag := cli.StringFlag{
-		Name: "key, k",
+	privateKeyFlag := &cli.StringFlag{
+		Name:    "key",
+		Aliases: []string{"k"},
 		Usage: "Full path to the private key that will be used to sign " +
 			"the Artifact.",
 	}
 
-	gcpKMSKeyFlag := cli.StringFlag{
+	gcpKMSKeyFlag := &cli.StringFlag{
 		Name: "gcp-kms-key",
 		Usage: "Resource ID of the GCP KMS key that will be used to sign " +
 			"the Artifact.",
 	}
 
-	signserverWorkerName := cli.StringFlag{
+	signserverWorkerName := &cli.StringFlag{
 		Name: "keyfactor-signserver-worker",
 		Usage: "The name of the SignServer worker that will be used to sign " +
 			"the Artifact. The worker name must be associated with a Plain Signer worker " +
 			"in SignServer. ",
 	}
 
-	vaultTransitKeyFlag := cli.StringFlag{
+	vaultTransitKeyFlag := &cli.StringFlag{
 		Name: "vault-transit-key",
 		Usage: "Key name of the Hashicorp Vault transit key that will be used to sign " +
 			"the Artifact. VAULT_TOKEN and VAULT_MOUNT_PATH environment variables " +
@@ -151,18 +153,19 @@ func getCliContext() *cli.App {
 			"to sign can be specified with VAULT_KEY_VERSION environment variable.",
 	}
 
-	pkcs11Flag := cli.StringFlag{
+	pkcs11Flag := &cli.StringFlag{
 		Name:  "key-pkcs11",
 		Usage: "Use PKCS#11 interface to sign and verify artifacts",
 	}
 
-	publicKeyFlag := cli.StringFlag{
-		Name: "key, k",
+	publicKeyFlag := &cli.StringFlag{
+		Name:    "key",
+		Aliases: []string{"k"},
 		Usage: "Full path to the public key that will be used to verify " +
 			"the Artifact signature.",
 	}
 
-	azureKeyFlag := cli.StringFlag{
+	azureKeyFlag := &cli.StringFlag{
 		Name: "azure-key",
 		Usage: "Name of the Azure Key Vault key that will be used to sign the Artifact. " +
 			"This operation requires the keys/sign and keys/get permissions. Uses " +
@@ -176,41 +179,46 @@ func getCliContext() *cli.App {
 	//
 	// Common Artifact flags
 	//
-	artifactName := cli.StringFlag{
-		Name:     "artifact-name, n",
+	artifactName := &cli.StringFlag{
+		Name:     "artifact-name",
+		Aliases:  []string{"n"},
 		Usage:    "Name of the artifact",
 		Required: true,
 	}
 
-	artifactNameDepends := cli.StringSliceFlag{
-		Name:  "artifact-name-depends, N",
-		Usage: "Sets the name(s) of the artifact(s) which this update depends upon",
+	artifactNameDepends := &cli.StringSliceFlag{
+		Name:    "artifact-name-depends",
+		Aliases: []string{"N"},
+		Usage:   "Sets the name(s) of the artifact(s) which this update depends upon",
 	}
-	artifactProvidesGroup := cli.StringFlag{
-		Name:  "provides-group, g",
-		Usage: "The group the artifact provides",
+	artifactProvidesGroup := &cli.StringFlag{
+		Name:    "provides-group",
+		Aliases: []string{"g"},
+		Usage:   "The group the artifact provides",
 	}
-	artifactDependsGroups := cli.StringSliceFlag{
-		Name:  "depends-groups, G",
-		Usage: "The group(s) the artifact depends on",
+	artifactDependsGroups := &cli.StringSliceFlag{
+		Name:    "depends-groups",
+		Aliases: []string{"G"},
+		Usage:   "The group(s) the artifact depends on",
 	}
-	artifactAddScripts := cli.StringSliceFlag{
-		Name: "script, s",
+	artifactAddScripts := &cli.StringSliceFlag{
+		Name:    "script",
+		Aliases: []string{"s"},
 		Usage: "Adds an Artifact state script (Artifact* scripts only," +
 			" e.g. ArtifactInstall_Enter_05) to an already existing artifact." +
 			" You can specify multiple scripts by providing this parameter multiple times.",
 	}
 
 	// Common Software Version flags
-	softwareVersionNoDefault := cli.BoolFlag{
+	softwareVersionNoDefault := &cli.BoolFlag{
 		Name:  noDefaultSoftwareVersionFlag,
 		Usage: "Disable the software version field for compatibility with old clients",
 	}
-	softwareVersionValue := cli.StringFlag{
+	softwareVersionValue := &cli.StringFlag{
 		Name:  softwareVersionFlag,
 		Usage: "Value for the software version, defaults to the name of the artifact",
 	}
-	softwareFilesystem := cli.StringFlag{
+	softwareFilesystem := &cli.StringFlag{
 		Name:  softwareFilesystemFlag,
 		Usage: "If specified, is used instead of rootfs-image",
 	}
@@ -218,36 +226,39 @@ func getCliContext() *cli.App {
 	//
 	// Common Payload flags
 	//
-	payloadProvides := cli.StringSliceFlag{
-		Name: "provides, p",
+	payloadProvides := &cli.StringSliceFlag{
+		Name:    "provides",
+		Aliases: []string{"p"},
 		Usage: "Generic `KEY:VALUE` which is added to the type-info -> artifact_provides section." +
 			" Can be given multiple times",
 	}
-	payloadDepends := cli.StringSliceFlag{
-		Name: "depends, d",
+	payloadDepends := &cli.StringSliceFlag{
+		Name:    "depends",
+		Aliases: []string{"d"},
 		Usage: "Generic `KEY:VALUE` which is added to the type-info -> artifact_depends section." +
 			" Can be given multiple times",
 	}
-	payloadMetaData := cli.StringFlag{
-		Name:  "meta-data, m",
-		Usage: "The meta-data JSON `FILE` for this payload",
+	payloadMetaData := &cli.StringFlag{
+		Name:    "meta-data",
+		Aliases: []string{"m"},
+		Usage:   "The meta-data JSON `FILE` for this payload",
 	}
-	clearsArtifactProvides := cli.StringSliceFlag{
+	clearsArtifactProvides := &cli.StringSliceFlag{
 		Name:  clearsProvidesFlag,
 		Usage: "Add a clears_artifact_provides field to Artifact payload",
 	}
-	noDefaultClearsArtifactProvides := cli.BoolFlag{
+	noDefaultClearsArtifactProvides := &cli.BoolFlag{
 		Name:  noDefaultClearsProvidesFlag,
 		Usage: "Do not add any default clears_artifact_provides fields to Artifact payload",
 	}
 
 	// Artifact size limit flags
-	artifactSizeLimit := cli.StringFlag{
+	artifactSizeLimit := &cli.StringFlag{
 		Name: "max-artifact-size",
 		Usage: "Maximum allowed artifact size (e.g., 5MB, 1.5GB). " +
 			"Artifact creation fails and file is deleted if exceeded.",
 	}
-	artifactSizeWarnLimit := cli.StringFlag{
+	artifactSizeWarnLimit := &cli.StringFlag{
 		Name:  "warn-artifact-size",
 		Usage: "Warn if artifact size exceeds limit (e.g., 5MB, 1.5GB).",
 	}
@@ -255,7 +266,7 @@ func getCliContext() *cli.App {
 	//
 	// write
 	//
-	writeRootfsCommand := cli.Command{
+	writeRootfsCommand := &cli.Command{
 		Name:   "rootfs-image",
 		Action: writeRootfs,
 		Usage:  "Writes Mender artifact containing rootfs image",
@@ -264,64 +275,71 @@ func getCliContext() *cli.App {
 	writeRootfsCommand.CustomHelpTemplate = CustomSubcommandHelpTemplate
 
 	writeRootfsCommand.Flags = []cli.Flag{
-		cli.StringFlag{
-			Name: "file, f",
+		&cli.StringFlag{
+			Name:    "file",
+			Aliases: []string{"f"},
 			Usage: "Payload `FILE` path or ssh-url to device for system " +
 				"snapshot (e.g. ssh://user@device:22022).",
 			Required: true,
 		},
-		cli.StringSliceFlag{
-			Name:  "device-type, t",
-			Usage: "DEPRECATED. Use --compatible-types instead.",
+		&cli.StringSliceFlag{
+			Name:    "device-type",
+			Aliases: []string{"t"},
+			Usage:   "DEPRECATED. Use --compatible-types instead.",
 		},
-		cli.StringSliceFlag{
-			Name: "compatible-types, c",
+		&cli.StringSliceFlag{
+			Name:    "compatible-types",
+			Aliases: []string{"c"},
 			Usage: "Type of device(s) supported by the Artifact. You can specify multiple " +
 				"compatible devices providing this parameter multiple times.",
 		},
 		artifactName,
-		cli.StringFlag{
-			Name:  "output-path, o",
-			Usage: "Full path to output artifact file, '-' for stdout.",
+		&cli.StringFlag{
+			Name:    "output-path",
+			Aliases: []string{"o"},
+			Usage:   "Full path to output artifact file, '-' for stdout.",
 		},
-		cli.IntFlag{
-			Name:  "version, v",
-			Usage: "Version of the artifact.",
-			Value: LatestFormatVersion,
+		&cli.IntFlag{
+			Name:    "version",
+			Aliases: []string{"v"},
+			Usage:   "Version of the artifact.",
+			Value:   LatestFormatVersion,
 		},
 		privateKeyFlag,
 		gcpKMSKeyFlag,
 		vaultTransitKeyFlag,
 		signserverWorkerName,
 		azureKeyFlag,
-		cli.StringSliceFlag{
-			Name: "script, s",
+		&cli.StringSliceFlag{
+			Name:    "script",
+			Aliases: []string{"s"},
 			Usage: "Full path to the state script(s). You can specify multiple " +
 				"scripts providing this parameter multiple times.",
 		},
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name: "legacy-rootfs-image-checksum",
 			Usage: "Use the legacy key name rootfs_image_checksum to store the providese checksum" +
 				" to the Artifact provides parameters instead of rootfs-image.checksum.",
 		},
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name: "no-checksum-provide",
 			Usage: "Disable writing the provides checksum to the Artifact provides " +
 				"parameters. This is needed in case the targeted devices do not support " +
 				"provides and depends yet.",
 		},
-		cli.StringSliceFlag{
-			Name: "ssh-args, S",
+		&cli.StringSliceFlag{
+			Name:    "ssh-args",
+			Aliases: []string{"S"},
 			Usage: "Arguments to pass to ssh - only applies when " +
 				"creating artifact from snapshot (i.e. FILE " +
 				"contains 'ssh://' schema)",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "tmp",
 			Value: os.TempDir(),
 			Usage: "Provide custom file path for tmp directory.",
 		},
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name:  "no-progress",
 			Usage: "Suppress the progressbar output",
 		},
@@ -340,7 +358,7 @@ func getCliContext() *cli.App {
 		// Sotware versions //
 		//////////////////////
 		softwareVersionNoDefault,
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name: softwareNameFlag,
 			Usage: "Name of the key to store the software version: rootfs-image.NAME.version," +
 				" instead of rootfs-image.version",
@@ -356,7 +374,7 @@ func getCliContext() *cli.App {
 	//
 	// Update modules: module-image
 	//
-	writeModuleCommand := cli.Command{
+	writeModuleCommand := &cli.Command{
 		Name:   "module-image",
 		Action: writeModuleImage,
 		Usage:  "Writes Mender artifact for an update module",
@@ -369,26 +387,31 @@ func getCliContext() *cli.App {
 	writeModuleCommand.CustomHelpTemplate = CustomSubcommandHelpTemplate
 
 	writeModuleCommand.Flags = []cli.Flag{
-		cli.StringSliceFlag{
-			Name:  "device-type, t",
-			Usage: "DEPRECATED. Use --compatible-types instead.",
+		&cli.StringSliceFlag{
+			Name:    "device-type",
+			Aliases: []string{"t"},
+			Usage:   "DEPRECATED. Use --compatible-types instead.",
 		},
-		cli.StringSliceFlag{
-			Name: "compatible-types, c",
+		&cli.StringSliceFlag{
+			Name:    "compatible-types",
+			Aliases: []string{"c"},
 			Usage: "Type of device(s) supported by the Artifact. You can specify multiple " +
 				"compatible devices providing this parameter multiple times.",
 		},
-		cli.StringFlag{
-			Name:  "output-path, o",
-			Usage: "Full path to output artifact file, '-' for stdout.",
+		&cli.StringFlag{
+			Name:    "output-path",
+			Aliases: []string{"o"},
+			Usage:   "Full path to output artifact file, '-' for stdout.",
 		},
-		cli.IntFlag{
-			Name:  "version, v",
-			Usage: "Version of the artifact.",
-			Value: LatestFormatVersion,
+		&cli.IntFlag{
+			Name:    "version",
+			Aliases: []string{"v"},
+			Usage:   "Version of the artifact.",
+			Value:   LatestFormatVersion,
 		},
-		cli.StringSliceFlag{
-			Name: "script, s",
+		&cli.StringSliceFlag{
+			Name:    "script",
+			Aliases: []string{"s"},
 			Usage: "Full path to the state script(s). You can specify multiple " +
 				"scripts providing this parameter multiple times.",
 		},
@@ -396,37 +419,39 @@ func getCliContext() *cli.App {
 		artifactNameDepends,
 		artifactProvidesGroup,
 		artifactDependsGroups,
-		cli.StringFlag{
-			Name:     "type, T",
+		&cli.StringFlag{
+			Name:     "type",
+			Aliases:  []string{"T"},
 			Usage:    "Type of payload. This is the same as the name of the update module",
 			Required: true,
 		},
 		payloadProvides,
 		payloadDepends,
 		payloadMetaData,
-		cli.StringSliceFlag{
-			Name:  "file, f",
-			Usage: "Include `FILE` in payload. Can be given more than once.",
+		&cli.StringSliceFlag{
+			Name:    "file",
+			Aliases: []string{"f"},
+			Usage:   "Include `FILE` in payload. Can be given more than once.",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "augment-type",
 			Usage: "Type of augmented payload. This is the same as the name of the update module",
 		},
-		cli.StringSliceFlag{
+		&cli.StringSliceFlag{
 			Name: "augment-provides",
 			Usage: "Generic `KEY:VALUE` which is added to the augmented type-info ->" +
 				" artifact_provides section. Can be given multiple times",
 		},
-		cli.StringSliceFlag{
+		&cli.StringSliceFlag{
 			Name: "augment-depends",
 			Usage: "Generic `KEY:VALUE` which is added to the augmented type-info ->" +
 				" artifact_depends section. Can be given multiple times",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "augment-meta-data",
 			Usage: "The meta-data JSON `FILE` for this payload, for the augmented section",
 		},
-		cli.StringSliceFlag{
+		&cli.StringSliceFlag{
 			Name:  "augment-file",
 			Usage: "Include `FILE` in payload in the augment section. Can be given more than once.",
 		},
@@ -442,14 +467,14 @@ func getCliContext() *cli.App {
 		// Sotware versions //
 		//////////////////////
 		softwareVersionNoDefault,
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name: softwareNameFlag,
 			Usage: "Name of the key to store the software version: rootfs-image.NAME.version," +
 				" instead of rootfs-image.PAYLOAD_TYPE.version",
 		},
 		softwareVersionValue,
 		softwareFilesystem,
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name:  "no-progress",
 			Usage: "Suppress the progressbar output",
 		},
@@ -461,7 +486,7 @@ func getCliContext() *cli.App {
 	//
 	// Write Bootstrap artifact
 	//
-	writeBootstrapArtifactCommand := cli.Command{
+	writeBootstrapArtifactCommand := &cli.Command{
 		Name:   "bootstrap-artifact",
 		Action: writeBootstrapArtifact,
 		Usage:  "Writes Mender bootstrap artifact containing empty payload",
@@ -470,26 +495,30 @@ func getCliContext() *cli.App {
 	writeBootstrapArtifactCommand.CustomHelpTemplate = CustomSubcommandHelpTemplate
 
 	writeBootstrapArtifactCommand.Flags = []cli.Flag{
-		cli.StringSliceFlag{
-			Name:  "device-type, t",
-			Usage: "DEPRECATED. Use --compatible-types instead.",
+		&cli.StringSliceFlag{
+			Name:    "device-type",
+			Aliases: []string{"t"},
+			Usage:   "DEPRECATED. Use --compatible-types instead.",
 		},
-		cli.StringSliceFlag{
-			Name: "compatible-types, c",
+		&cli.StringSliceFlag{
+			Name:    "compatible-types",
+			Aliases: []string{"c"},
 			Usage: "Type of device(s) supported by the Artifact. You can specify multiple " +
 				"compatible devices providing this parameter multiple times.",
 		},
 		artifactName,
-		cli.StringFlag{
-			Name:  "output-path, o",
-			Usage: "Full path to output artifact file, '-' for standard output.",
+		&cli.StringFlag{
+			Name:    "output-path",
+			Aliases: []string{"o"},
+			Usage:   "Full path to output artifact file, '-' for standard output.",
 		},
-		cli.IntFlag{
-			Name:  "version, v",
-			Usage: "Version of the artifact.",
-			Value: LatestFormatVersion,
+		&cli.IntFlag{
+			Name:    "version",
+			Aliases: []string{"v"},
+			Usage:   "Version of the artifact.",
+			Value:   LatestFormatVersion,
 		},
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name:  "no-progress",
 			Usage: "Suppress the progressbar output",
 		},
@@ -512,11 +541,11 @@ func getCliContext() *cli.App {
 
 	writeBootstrapArtifactCommand.Before = applyCompressionInCommand
 
-	writeCommand := cli.Command{
+	writeCommand := &cli.Command{
 		Name:     "write",
 		Usage:    "Writes artifact file.",
 		Category: "Artifact creation and validation",
-		Subcommands: []cli.Command{
+		Commands: []*cli.Command{
 			writeRootfsCommand,
 			writeModuleCommand,
 			writeBootstrapArtifactCommand,
@@ -526,7 +555,7 @@ func getCliContext() *cli.App {
 	//
 	// validate
 	//
-	validate := cli.Command{
+	validate := &cli.Command{
 		Name:        "validate",
 		Usage:       "Validates artifact file.",
 		Category:    "Artifact creation and validation",
@@ -546,7 +575,7 @@ func getCliContext() *cli.App {
 	//
 	// read
 	//
-	readCommand := cli.Command{
+	readCommand := &cli.Command{
 		Name:        "read",
 		Usage:       "Reads artifact file.",
 		ArgsUsage:   "<artifact path>",
@@ -560,7 +589,7 @@ func getCliContext() *cli.App {
 			vaultTransitKeyFlag,
 			pkcs11Flag,
 			azureKeyFlag,
-			cli.BoolFlag{
+			&cli.BoolFlag{
 				Name:  "no-progress",
 				Usage: "Suppress the progressbar output",
 			},
@@ -570,7 +599,7 @@ func getCliContext() *cli.App {
 	//
 	// sign
 	//
-	sign := cli.Command{
+	sign := &cli.Command{
 
 		Name:        "sign",
 		Usage:       "Signs existing artifact file.",
@@ -584,14 +613,16 @@ func getCliContext() *cli.App {
 		gcpKMSKeyFlag,
 		signserverWorkerName,
 		vaultTransitKeyFlag,
-		cli.StringFlag{
-			Name: "output-path, o",
+		&cli.StringFlag{
+			Name:    "output-path",
+			Aliases: []string{"o"},
 			Usage: "Full path to output signed artifact file; " +
 				"if none is provided existing artifact will be replaced with the signed one",
 		},
-		cli.BoolFlag{
-			Name:  "force, f",
-			Usage: "Force creating new signature if the artifact is already signed",
+		&cli.BoolFlag{
+			Name:    "force",
+			Aliases: []string{"f"},
+			Usage:   "Force creating new signature if the artifact is already signed",
 		},
 		pkcs11Flag,
 		azureKeyFlag,
@@ -600,7 +631,7 @@ func getCliContext() *cli.App {
 	//
 	// modify existing
 	//
-	modify := cli.Command{
+	modify := &cli.Command{
 		Name:      "modify",
 		Usage:     "Modifies image or artifact file.",
 		Category:  "Artifact modification",
@@ -611,25 +642,29 @@ func getCliContext() *cli.App {
 	}
 
 	modify.Flags = []cli.Flag{
-		cli.StringFlag{
-			Name:  "server-uri, u",
-			Usage: "Mender server URI; the default URI will be replaced with given one.",
+		&cli.StringFlag{
+			Name:    "server-uri",
+			Aliases: []string{"u"},
+			Usage:   "Mender server URI; the default URI will be replaced with given one.",
 		},
-		cli.StringFlag{
-			Name: "server-cert, c",
+		&cli.StringFlag{
+			Name:    "server-cert",
+			Aliases: []string{"c"},
 			Usage: "Full path to the certificate file that will be used for validating " +
 				"Mender server by the client.",
 		},
-		cli.StringFlag{
-			Name: "verification-key, v",
+		&cli.StringFlag{
+			Name:    "verification-key",
+			Aliases: []string{"v"},
 			Usage: "Full path to the public verification key that is used by the client " +
 				"to verify the artifact.",
 		},
-		cli.StringFlag{
-			Name:  "artifact-name, n",
-			Usage: "Name of the artifact",
+		&cli.StringFlag{
+			Name:    "artifact-name",
+			Aliases: []string{"n"},
+			Usage:   "Name of the artifact",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "name",
 			Usage: "Deprecated. This is an alias for --artifact-name",
 		},
@@ -641,18 +676,19 @@ func getCliContext() *cli.App {
 		payloadDepends,
 		payloadMetaData,
 		clearsArtifactProvides,
-		cli.StringSliceFlag{
+		&cli.StringSliceFlag{
 			Name:  deleteClearsProvidesFlag,
 			Usage: "Erase one \"Clears Provides\" filter from the Artifact.",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "tmp",
 			Value: os.TempDir(),
 			Usage: "Provide custom file path for tmp directory.",
 		},
-		cli.StringFlag{
-			Name:  "tenant-token, t",
-			Usage: "Full path to the tenant token that will be injected into modified file.",
+		&cli.StringFlag{
+			Name:    "tenant-token",
+			Aliases: []string{"t"},
+			Usage:   "Full path to the tenant token that will be injected into modified file.",
 		},
 		privateKeyFlag,
 		gcpKMSKeyFlag,
@@ -661,14 +697,14 @@ func getCliContext() *cli.App {
 		compressionFlag,
 		azureKeyFlag,
 	}
-	modify.Before = func(c *cli.Context) error {
+	modify.Before = func(ctx context.Context, c *cli.Command) (context.Context, error) {
 		if c.String("name") != "" {
 			_ = c.Set("artifact-name", c.String("name"))
 		}
-		return applyCompressionInCommand(c)
+		return applyCompressionInCommand(ctx, c)
 	}
 
-	copy := cli.Command{
+	copy := &cli.Command{
 		Name:        "cp",
 		Usage:       "cp <src> <dst>",
 		Category:    "Artifact modification",
@@ -688,7 +724,7 @@ func getCliContext() *cli.App {
 		azureKeyFlag,
 	}
 
-	cat := cli.Command{
+	cat := &cli.Command{
 		Name:        "cat",
 		Usage:       "cat [artifact|sdimg|uefiimg]:<filepath>",
 		Description: "Cat can output a file from a mender artifact or mender image to stdout.",
@@ -696,7 +732,7 @@ func getCliContext() *cli.App {
 		Action:      Cat,
 	}
 
-	install := cli.Command{
+	install := &cli.Command{
 		Name: "install",
 		Usage: "install -m <permissions> <hostfile> [artifact|sdimg|uefiimg]:<filepath> or" +
 			" install -d [artifact|sdimg|uefiimg]:<directory>",
@@ -707,22 +743,24 @@ func getCliContext() *cli.App {
 	}
 
 	install.Flags = []cli.Flag{
-		cli.IntFlag{
-			Name:  "mode, m",
-			Usage: "Set the permission bits in the file",
+		&cli.IntFlag{
+			Name:    "mode",
+			Aliases: []string{"m"},
+			Usage:   "Set the permission bits in the file",
 		},
-		cli.BoolFlag{
-			Name:  "directory, d",
-			Usage: "Create a directory inside an artifact",
+		&cli.BoolFlag{
+			Name:    "directory",
+			Aliases: []string{"d"},
+			Usage:   "Create a directory inside an artifact",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "tmp",
 			Value: os.TempDir(),
 			Usage: "Provide custom file path for tmp directory.",
 		},
 	}
 
-	remove := cli.Command{
+	remove := &cli.Command{
 		Name:        "rm",
 		Usage:       "rm [artifact|sdimg|uefiimg]:<filepath>",
 		Category:    "Artifact modification",
@@ -731,16 +769,17 @@ func getCliContext() *cli.App {
 	}
 
 	remove.Flags = []cli.Flag{
-		cli.BoolFlag{
-			Name:  "recursive, r",
-			Usage: "remove directories and their contents recursively",
+		&cli.BoolFlag{
+			Name:    "recursive",
+			Aliases: []string{"r"},
+			Usage:   "remove directories and their contents recursively",
 		},
 	}
 
 	//
 	// dump
 	//
-	dumpCommand := cli.Command{
+	dumpCommand := &cli.Command{
 		Name:      "dump",
 		Usage:     "Dump contents from Artifacts",
 		ArgsUsage: "<Artifact>",
@@ -750,20 +789,20 @@ func getCliContext() *cli.App {
 		Action:   DumpCommand,
 	}
 	dumpCommand.Flags = []cli.Flag{
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "files",
 			Usage: "Dump all included files in the first payload into given folder",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name: "meta-data",
 			Usage: "Dump the contents of the meta-data field in the first payload into given" +
 				" folder",
 		},
-		cli.StringFlag{
+		&cli.StringFlag{
 			Name:  "scripts",
 			Usage: "Dump all included state scripts into given folder",
 		},
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name: "print-cmdline",
 			Usage: "Print the command line that can recreate the same Artifact with the" +
 				" components being dumped. If all the components are being dumped, a nearly" +
@@ -771,7 +810,7 @@ func getCliContext() *cli.App {
 				" of the Artifact to be different, and signatures can not be recreated this way." +
 				" The command line will only use long option names.",
 		},
-		cli.BoolFlag{
+		&cli.BoolFlag{
 			Name: "print0-cmdline",
 			Usage: "Same as 'print-cmdline', except that the arguments are separated by a null" +
 				" character (0x00).",
@@ -779,10 +818,10 @@ func getCliContext() *cli.App {
 	}
 
 	globalFlags := []cli.Flag{
-		globalCompressionFlag,
+		&globalCompressionFlag,
 	}
 
-	app.Commands = []cli.Command{
+	app.Commands = []*cli.Command{
 		writeCommand,
 		readCommand,
 		validate,
@@ -801,14 +840,16 @@ func getCliContext() *cli.App {
 		sortFlags(cmd)
 	}
 
-	app.CustomAppHelpTemplate = menderAppHelpTemplate
+	app.CustomRootCommandHelpTemplate = menderAppHelpTemplate
 	return app
 }
 
-func sortFlags(c cli.Command) {
+func sortFlags(c *cli.Command) {
+	// Do not split list flag values on commas.
+	c.DisableSliceFlagSeparator = true
 	sort.Sort(cli.FlagsByName(c.Flags))
-	sort.Sort(cli.CommandsByName(c.Subcommands))
-	for _, cmd := range c.Subcommands {
+	sort.Slice(c.Commands, func(i, j int) bool { return c.Commands[i].Name < c.Commands[j].Name })
+	for _, cmd := range c.Commands {
 		sortFlags(cmd)
 	}
 }
