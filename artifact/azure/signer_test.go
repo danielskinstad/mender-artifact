@@ -22,6 +22,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"testing"
@@ -29,8 +30,7 @@ import (
 	"github.com/mendersoftware/mender-artifact/artifact"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
-	"github.com/go-jose/go-jose/v3/json"
-	"github.com/lestrrat-go/jwx/jwk"
+	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -179,7 +179,7 @@ func (c *fakeAzureClient) GetKey(ctx context.Context, name string, version strin
 		return azkeys.GetKeyResponse{}, fmt.Errorf("failed to parse public key")
 	}
 
-	key, err := jwk.New(pub)
+	key, err := jwk.FromRaw(pub)
 	if err != nil {
 		return azkeys.GetKeyResponse{}, fmt.Errorf("error creating jwk.Key")
 	}
